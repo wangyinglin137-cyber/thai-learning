@@ -74,7 +74,7 @@ function meaning(thai, source) {
 }
 function sentence(wordThai, sourceMeaning, item) {
   const key = wordThai + '\t' + sourceMeaning + '\t' + item.example;
-  return reviewed.sense_examples?.[key] ?? reviewed.sentences?.[item.example] ?? translate(item.example_cn);
+  return item.example_translations?.[language] ?? reviewed.sense_examples?.[key] ?? reviewed.sentences?.[item.example] ?? translate(item.example_cn);
 }
 // Normalize displayed glosses only, after translation lookup. Keep sentences untouched.
 export function cleanGloss(value) {
@@ -108,12 +108,12 @@ export function localizeData(data) {
     word.definitions = (word.definitions || []).map(text => meaning(word.thai, text));
     word.grade_reason = translate(word.grade_reason);
     if (word.example_cn) word.example_cn = sentence(word.thai, sourceMeaning, word);
-    if (word.example_tokens) word.example_tokens = word.example_tokens.map(([thai, gloss]) => [thai, meaning(thai, gloss)]);
+    if (word.example_tokens) word.example_tokens = word.example_tokens_localized?.[language] ?? word.example_tokens.map(([thai, gloss]) => [thai, meaning(thai, gloss)]);
     for (const sense of word.senses || []) {
       const sourceSense = sense.cn;
       sense.example_cn = sentence(word.thai, sourceSense, sense);
       sense.cn = meaning(word.thai, sourceSense);
-      sense.example_tokens = (sense.example_tokens || []).map(([thai, gloss]) => [thai, meaning(thai, gloss)]);
+      sense.example_tokens = sense.example_tokens_localized?.[language] ?? (sense.example_tokens || []).map(([thai, gloss]) => [thai, meaning(thai, gloss)]);
     }
   }
   for (const key of Object.keys(data.level_info)) data.level_info[key] = translate(data.level_info[key]);

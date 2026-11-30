@@ -2,6 +2,16 @@ export const localDate=(now=new Date())=>`${now.getFullYear()}-${String(now.getM
 export function sample(items, count, random=Math.random){const copy=[...items];for(let i=copy.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]];}return copy.slice(0,Math.max(0,count));}
 export function normalizeProgress(raw, words, levels){
   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('进度文件应为 JSON 对象');
+  // Keep saved progress when a misspelled dictionary headword is corrected.
+  const aliases=new Map(words.flatMap(w=>(w.previous_thai||[]).map(old=>[old,w.thai])));
+  if(aliases.size){
+    raw=structuredClone(raw);
+    const rename=list=>Array.isArray(list)?list.map(t=>aliases.get(t)||t):list;
+    for(const [key,value] of Object.entries(raw))if(!key.startsWith('_')&&value&&typeof value==='object')value.learned=rename(value.learned);
+    raw._unmapped_learned=rename(raw._unmapped_learned);
+    if(raw._daily)for(const key of ['words','done','studied'])raw._daily[key]=rename(raw._daily[key]);
+    if(raw._scenes)raw._scenes.learned=rename(raw._scenes.learned);
+  }
   const result={_schema:2,_legacy_scores:{}};const learned=new Set();
   if(raw._legacy_scores&&typeof raw._legacy_scores==='object'&&!Array.isArray(raw._legacy_scores))result._legacy_scores={...raw._legacy_scores};
   for(const [key,value] of Object.entries(raw)){
@@ -12,7 +22,7 @@ export function normalizeProgress(raw, words, levels){
   }
   if(Array.isArray(raw._unmapped_learned))raw._unmapped_learned.filter(x=>typeof x==='string').forEach(x=>learned.add(x));
   const known=new Set(words.map(w=>w.thai));
-  for(const level of levels)result[level]={learned:words.filter(w=>w.level===level&&learned.has(w.thai)).map(w=>w.thai),best_score:raw[level]?.best_score||0};
+  for(const level of levels)result[level]={learned:[...new Set(words.filter(w=>w.level===level&&learned.has(w.thai)).map(w=>w.thai))],best_score:raw[level]?.best_score||0};
   result._unmapped_learned=[...learned].filter(t=>!known.has(t));
   const d=raw._daily;
   if(d&&typeof d.date==='string'&&Array.isArray(d.words)&&Array.isArray(d.done)){

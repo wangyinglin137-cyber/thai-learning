@@ -1,11 +1,11 @@
 import {renderUsage,usageTitle,renderExampleAudio} from './usage.js?v=20261021-scene-usage-48k-1';
-import {initLocale,localizeData,locale,onLocaleChange} from './i18n.js?v=20261020-localized-usage-46';
+import {initLocale,localizeData,locale,onLocaleChange} from './i18n.js?v=20261127-example-rewrite-3';
 
 import {createScenarios} from './scenarios.js?v=20261021-scene-usage-48k-1';
 
 await initLocale();
 
-import {localDate,sample,normalizeProgress,learnedSet,ensureDaily,dailyCandidates,startDailyRound,mergeProgress,filterWords,makeQuiz,searchMatch} from './core.js?v=20261020-localized-usage-46';
+import {localDate,sample,normalizeProgress,learnedSet,ensureDaily,dailyCandidates,startDailyRound,mergeProgress,filterWords,makeQuiz,searchMatch} from './core.js?v=20261127-example-rewrite-3';
 
 // Example-only words also need audio when an older dictionary is cached.
 
@@ -227,7 +227,7 @@ function levelTabs(forQuiz=false){const selected=forQuiz?state.quizLevel:state.l
 
 function currentWord(){if(wrongStudy&&state.view==='quiz')return byId.get(wrongStudy.ids[wrongStudy.index]);return state.view==='daily'?byThai.get(state.dailyWord):byId.get(state.wordId);}
 
-function examples(word){return `<div class="section-heading"><h2>例句与用法</h2><small>点击发音：两次正常 · 两次慢速</small></div>${word.senses.filter(s=>s.example && s.example_cn).map((s,i)=>`<article class="example-card"><div class="example-head"><div class="sense-title"><span class="sense-index">${String(i+1).padStart(2,'0')}</span>${usageTitle(s,esc,locale())}</div></div>${renderUsage(s,esc,locale(),state.muted)}${s.introductory_example?'<p class="note">词义介绍例句</p>':''}${s.roman&&s.roman!==word.roman?`<p class="example-pron">此义读音：${esc(s.roman)}</p>`:''}${renderExampleAudio(s.audio,esc,locale(),state.muted,icon('speaker'))}<div class="interlinear" aria-label="泰语例句与逐词中文，点击词语发音">${(s.example_tokens||[[s.example,'']]).map(([t,g])=>{const filename=exampleTokenAudio[t]||data.token_audio?.[t]||byThai.get(t)?.audio;return filename?`<button type="button" class="token token-audio" data-audio="${esc(filename)}" aria-label="播放词语 ${esc(t)}，${esc(g)}" title="点击发音：两次正常、两次慢速" ${state.muted?'disabled':''}><span class="thai" lang="th">${esc(t)}</span><span class="gloss" lang="${locale()}">${esc(g)}</span></button>`:`<span class="token"><span class="thai" lang="th">${esc(t)}</span><span class="gloss" lang="${locale()}">${esc(g)}</span></span>`;}).join(' ')}</div><p class="translation">${esc(s.example_cn)}</p>${s.example_cn_kind?.includes('自动')?'<p class="note translation-note">自动翻译 · 待校核</p>':''}</article>`).join('')}`;}
+function examples(word){return `<div class="section-heading"><h2>例句与用法</h2><small>点击发音：两次正常 · 两次慢速</small></div>${word.senses.map((s,i)=>!s.example || !s.example_cn ? `<article class="example-card"><div class="example-head"><div class="sense-title"><span class="sense-index">${String(i+1).padStart(2,'0')}</span>${usageTitle(s,esc,locale())}</div></div>${renderUsage(s,esc,locale(),state.muted)}<p class="note">例句待补充：原模板例句已停用。</p></article>` : `<article class="example-card"><div class="example-head"><div class="sense-title"><span class="sense-index">${String(i+1).padStart(2,'0')}</span>${usageTitle(s,esc,locale())}</div></div>${renderUsage(s,esc,locale(),state.muted)}${s.introductory_example?'<p class="note">词义介绍例句</p>':''}${s.roman&&s.roman!==word.roman?`<p class="example-pron">此义读音：${esc(s.roman)}</p>`:''}${renderExampleAudio(s.audio,esc,locale(),state.muted,icon('speaker'))}<div class="interlinear" aria-label="泰语例句与逐词中文，点击词语发音">${(s.example_tokens||[[s.example,'']]).map(([t,g])=>{const filename=exampleTokenAudio[t]||data.token_audio?.[t]||byThai.get(t)?.audio;return filename?`<button type="button" class="token token-audio" data-audio="${esc(filename)}" aria-label="播放词语 ${esc(t)}，${esc(g)}" title="点击发音：两次正常、两次慢速" ${state.muted?'disabled':''}><span class="thai" lang="th">${esc(t)}</span><span class="gloss" lang="${locale()}">${esc(g)}</span></button>`:`<span class="token"><span class="thai" lang="th">${esc(t)}</span><span class="gloss" lang="${locale()}">${esc(g)}</span></span>`;}).join(' ')}</div><p class="translation">${esc(s.example_cn)}</p>${s.example_cn_kind?.includes('自动')?'<p class="note translation-note">自动翻译 · 待校核</p>':''}</article>`).join('')}`;}
 
 function studyRail(word){const count=progress[word.level].learned.length,total=words.filter(w=>w.level===word.level).length;return `<aside class="study-rail"><section class="side-card"><h2>当前课程进度</h2><div class="progress-ring" style="--value:${percent(count,total)}%"><div class="ring-value">${count}<small>已掌握词汇</small></div></div><div class="metric-row"><span>当前课程</span><strong>${word.level}</strong></div><div class="metric-row"><span>完成比例</span><strong>${percent(count,total)}%</strong></div><div class="metric-row"><span>课程词汇</span><strong>${format(total)} 个</strong></div>${button('查看学习进度','go-progress','soft')}</section><section class="side-card review"><div class="review-icon">${icon('repeat')}</div><h2>温故知新</h2><p>从已掌握的词汇中抽取 10 个，看看还记得多少。</p>${button('开始复习','start-review')}</section><p class="shortcut">按 <kbd>←</kbd> <kbd>→</kbd> 切换词汇<br>点击“已掌握”后自动下一个</p></aside>`;}
 
@@ -611,7 +611,7 @@ onLocaleChange(()=>{
 
 try{
 
-  const response=await fetch('data.json?v=20261021-scene-usage-48k-1',{cache:'no-store'});if(!response.ok)throw Error('词库文件无法读取');sourceData=await response.json();refreshLocalizedData();
+  const response=await fetch('data.json?v=20261127-example-rewrite-3',{cache:'no-store'});if(!response.ok)throw Error('词库文件无法读取');sourceData=await response.json();refreshLocalizedData();
 
   let raw={};
 

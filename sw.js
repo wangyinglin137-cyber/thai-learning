@@ -1,4 +1,4 @@
-const VERSION = '20261124-v4-translation-fixes-1';
+const VERSION = '20261127-example-rewrite-3';
 
 const BASE = new URL('./', self.location.href);
 
