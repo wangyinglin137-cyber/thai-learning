@@ -1,0 +1,28 @@
+name: Deliver verified APK
+on:
+  push:
+    branches: [lingwindow-android-v01]
+    paths: ['.github/workflows/deliver.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: LingWindow
+          run-id: 49478212503
+          github-token: ${{ github.token }}
+      - run: |
+          echo 'dfad306c14756f7a684d1dd76cf2e7a2e899702d70761007cb45f67e833794a7  LingWindow.apk' | sha256sum -c -
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add LingWindow.apk
+          git commit -m "Provide verified LingWindow 0.1 APK for direct download"
+          git push origin HEAD:lingwindow-android-v01
+          echo "Published $(git rev-parse HEAD)"
+          curl -fsSL --retry 3 --retry-all-errors "https://raw.githubusercontent.com/wangyinglin137-cyber/thai-learning/$(git rev-parse HEAD)/LingWindow.apk" -o check.apk
+          echo 'dfad306c14756f7a684d1dd76cf2e7a2e899702d70761007cb45f67e833794a7  check.apk' | sha256sum -c -
