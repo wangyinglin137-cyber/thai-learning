@@ -13,8 +13,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -22,7 +20,7 @@ jobs:
       - name: Verify APK
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk LingWindow.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose LingWindow.apk
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --verbose LingWindow.apk
           sha256sum LingWindow.apk
       - uses: actions/upload-artifact@v4
         with:
