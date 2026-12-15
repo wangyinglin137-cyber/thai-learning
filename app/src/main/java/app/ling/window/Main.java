@@ -32,16 +32,23 @@ public class Main extends Activity {
   ScrollView scroll=new ScrollView(this);box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
   int pad=(int)(24*getResources().getDisplayMetrics().density);box.setPadding(pad,pad,pad,pad);
   scroll.setBackgroundColor(0xfff2f8f7);scroll.addView(box);setContentView(scroll);
-  label("随屏译·智能",32).setTypeface(Typeface.DEFAULT_BOLD);
+  label("随屏译·阅读",32).setTypeface(Typeface.DEFAULT_BOLD);
   label(getString(R.string.notice)+" 自动模式按文本框识别，首次遇到新语言会联网下载语言包，可能消耗移动流量。请先开启无障碍服务，再回到这里启动。",16);
   Spinner from=pick("原文语言",prefs.getInt("from",8),true),to=pick("翻译成",prefs.getInt("to",1),false);
+  CheckBox protect=new CheckBox(this);protect.setText("Facebook 保留作者姓名和昵称");protect.setChecked(prefs.getBoolean("protect",true));box.addView(protect);
+  label("保留原文 · 每行一个姓名",15);
+  EditText namesInput=new EditText(this);namesInput.setHint("例如 Somchai 或 สมชาย");namesInput.setText(prefs.getString("keep",""));box.addView(namesInput);
+  label("中文纠错词表 · 每行一条完整短句",15);
+  EditText words=new EditText(this);words.setHint("สนใจครับ=我有兴趣");words.setText(prefs.getString("words",""));box.addView(words);
+  label("启动时保存设置。长按悬浮球可查看中外文对照。",14);
   status=label("",16);
   button("打开无障碍设置").setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
   start=button("准备语言包并启动");
   start.setOnClickListener(v->{
    int a=from.getSelectedItemPosition(),b=to.getSelectedItemPosition();
    if(a==b){status.setText("请选择不同的语言");return;}
-   if(Lens.live==null){status.setText("请先在无障碍设置中启用随屏译·智能");return;}
+   if(Lens.live==null){status.setText("请先在无障碍设置中启用随屏译·阅读");return;}
+   prefs.edit().putBoolean("protect",protect.isChecked()).putString("keep",namesInput.getText().toString()).putString("words",words.getText().toString()).apply();
    int id=++request;Lens.live.stopLens();start.setEnabled(false);status.setText("正在准备语言包，请保持联网…");
    if(a==8){
     start.setEnabled(true);prefs.edit().putInt("from",a).putInt("to",b).apply();

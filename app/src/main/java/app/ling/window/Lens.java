@@ -34,7 +34,7 @@ public class Lens extends AccessibilityService {
   p.gravity=pass?Gravity.TOP|Gravity.LEFT:Gravity.END|Gravity.CENTER_VERTICAL;return p;
  }
  void begin(int a,int b){
-  stopLens();source=a;target=b;
+  stopLens();loadRules();source=a;target=b;
   if(a==8)detector=LanguageIdentification.getClient(new LanguageIdentificationOptions.Builder().setConfidenceThreshold(0.45f).build());
   else {clients.put(a,Main.client(a,b));ready.add(a);}paused=false;
   layer=new FrameLayout(this);layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);wm.addView(layer,params(-1,true));
@@ -100,11 +100,12 @@ public class Lens extends AccessibilityService {
    public void onStopTrackingTouch(SeekBar s){}
   });
   int n=100-settings().getInt("opacity",85);slider.setProgress(n);title.setText("悬浮球透明度  "+n+"%");
+  Button full=new Button(this);full.setText("查看完整译文");full.setOnClickListener(v->reader());menu.addView(full);
   Button done=new Button(this);done.setText("完成");done.setOnClickListener(v->closeMenu());menu.addView(done);
   Button stop=new Button(this);stop.setText("停止翻译");stop.setOnClickListener(v->stopLens());menu.addView(stop);
   WindowManager.LayoutParams mp=params(dp(282),false);mp.height=-2;mp.gravity=Gravity.CENTER;wm.addView(menu,mp);
  }
- void reset(){queued=false;signature="";emptySince=0;epoch++;h.removeCallbacksAndMessages(null);if(layer!=null)layer.removeAllViews();}
+ void reset(){shown.clear();queued=false;signature="";emptySince=0;epoch++;h.removeCallbacksAndMessages(null);if(layer!=null)layer.removeAllViews();}
  void stopLens(){closeMenu();
   reset();if(detector!=null)detector.close();detector=null;
   for(Translator tr:clients.values())tr.close();
@@ -134,10 +135,12 @@ public class Lens extends AccessibilityService {
  static class Item {String text;Rect r;Item(String s,Rect b){text=s;r=b;}}
  void scan(){
   AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null){empty();return;}
-  if(!current.equals(String.valueOf(root.getPackageName())))reset();
+  if(!current.equals(String.valueOf(root.getPackageName()))){closeMenu();reset();}
   current=String.valueOf(root.getPackageName());
   if(current.equals(getPackageName())||current.equals("com.android.systemui")||getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()){reset();return;}
-  visited=0;List<Item> items=new ArrayList<>();read(root,items,0);
+  avatars.clear();visited=0;List<Item> items=new ArrayList<>();read(root,items,0);
+  items.removeIf(x->protectedText(x));
+  items.sort(Comparator.comparingInt((Item x)->x.r.top).thenComparingInt(x->x.r.left));
   if(items.isEmpty()){empty();return;}
   emptySince=0;
   StringBuilder key=new StringBuilder(current).append('/').append(root.getWindowId());
@@ -145,7 +148,7 @@ public class Lens extends AccessibilityService {
   String updated=key.toString();
   if(updated.equals(signature))return;
   signature=updated;epoch++;
-  layer.removeAllViews();
+  layer.removeAllViews();shown.clear();
   List<Item> missing=new ArrayList<>();
   for(Item x:items){
    String translated=cache.get(x.text);
@@ -155,8 +158,21 @@ public class Lens extends AccessibilityService {
  }
  void read(AccessibilityNodeInfo n,List<Item> out,int depth){
   if(n==null||depth>40||++visited>900||out.size()>=60||n.isPassword()||n.isEditable())return;
+  if(facebook()&&n.isVisibleToUser()&&String.valueOf(n.getClassName()).contains("Image")){
+   Rect z=new Rect();n.getBoundsInScreen(z);
+   if(z.width()>=dp(22)&&z.width()<=dp(68)&&Math.abs(z.width()-z.height())<dp(7))avatars.add(z);
+  }
   if(n.isVisibleToUser()&&n.getText()!=null){
    String s=n.getText().toString().trim();Rect r=new Rect();n.getBoundsInScreen(r);
+   if(facebook()){
+    String meta=(String.valueOf(n.getViewIdResourceName())+" "+n.getContentDescription()).toLowerCase(Locale.ROOT);
+    if(n.isClickable()&&looksName(s)&&!phrases.containsKey(s))return;
+    if(meta.matches("(?s).*(author_name|profile_name|user_name|actor_name|comment_author|view profile|查看个人主页|查看個人檔案|ดูโปรไฟล์).*")||n.isHeading()&&s.length()<45)return;
+    int br=s.indexOf('\n');
+    if(br>0&&br<48&&s.length()>br+1&&looksName(s.substring(0,br))){
+     int lines=s.split("\n").length;r.top+=Math.min(dp(24),r.height()/Math.max(2,lines));s=s.substring(br+1).trim();
+    }
+   }
    String regex=switch(source){case 8->"[A-Za-zÀ-ɏḀ-ỿก-๎一-鿿ぁ-ヿ가-힣]";case 0->"[ก-๎]";case 1->"[一-鿿]";case 3->"[ぁ-ヿ一-鿿]";case 4->"[가-힣]";default->"[a-zA-ZÀ-ɏḀ-ỿ]";};
    if(s.length()<=800&&java.util.regex.Pattern.compile(regex).matcher(s).find()&&r.width()>dp(8)&&r.height()>dp(6)&&r.height()<layer.getHeight()*0.55f)
     out.add(new Item(s,r));
@@ -167,6 +183,11 @@ public class Lens extends AccessibilityService {
   if(token!=epoch||i>=list.size())return;
   Item item=list.get(i);String cached=cache.get(item.text);
   if(cached!=null){draw(item,cached);next(list,i+1,token);return;}
+  if(target==1){
+   String fixed=phrases.get(item.text);
+   if(fixed==null)fixed=phrases.get(item.text.replaceFirst("[!！?？。]+$","").trim());
+   if(fixed!=null){cache.put(item.text,fixed);draw(item,fixed);next(list,i+1,token);return;}
+  }
   if(source!=8){translate(list,i,token,source);return;}
   Integer lang=detected.get(item.text);
   if(lang!=null){translate(list,i,token,lang);return;}
@@ -198,18 +219,83 @@ public class Lens extends AccessibilityService {
    next(list,i+1,token);return;
   }
   Item item=list.get(i);
-  tr.translate(item.text).addOnCompleteListener(t->{
+  String prefix="";
+  if(facebook()&&item.text.startsWith("@")&&item.text.contains(" "))prefix=item.text.substring(0,item.text.indexOf(' ')+1);
+  final String saved=prefix;
+  tr.translate(item.text.substring(saved.length())).addOnCompleteListener(t->{
    if(token!=epoch)return;
-   if(t.isSuccessful()){String s=t.getResult();cache.put(item.text,s);draw(item,s);}
+   if(t.isSuccessful()){String s=saved+t.getResult();cache.put(item.text,s);draw(item,s);}
    next(list,i+1,token);
   });
+ }
+
+ final List<Rect> avatars=new ArrayList<>();
+ final Set<String> keep=new HashSet<>();
+ final Map<String,String> phrases=new HashMap<>();
+ final Map<Item,String> shown=new LinkedHashMap<>();
+ boolean protect;
+ void loadRules(){
+  protect=settings().getBoolean("protect",true);
+  keep.clear();phrases.clear();
+  for(String x:settings().getString("keep","").split("\n"))if(!x.trim().isEmpty())keep.add(x.trim().toLowerCase(Locale.ROOT));
+  String common="สนใจ=感兴趣\nสนใจค่ะ=我有兴趣\nสนใจครับ=我有兴趣\nตามค่ะ=我也想知道\nตามครับ=我也想知道\nขอรายละเอียดครับ=请发一下详细信息\nขอรายละเอียดค่ะ=请发一下详细信息\nขอราคาค่ะ=请问多少钱？\nขอราคาครับ=请问多少钱？\nราคาเท่าไหร่=多少钱？\nยังอยู่ไหม=还在吗？\nยังว่างไหม=还有空位吗？\nขายแล้ว=已售出\nส่งฟรี=免运费\nเก็บเงินปลายทาง=货到付款\nทักแชทได้เลย=可以直接私信我\nทักไปแล้วค่ะ=已给你发私信了\nทักไปแล้วครับ=已给你发私信了\nขอบคุณค่ะ=谢谢\nขอบคุณครับ=谢谢\nไม่เป็นไร=没关系\nถูกใจ=赞\nตอบกลับ=回复\nแชร์=分享\nดูคำแปล=查看翻译\nแสดงความคิดเห็น=发表评论\nดูความคิดเห็นเพิ่มเติม=查看更多评论\nLike=赞\nReply=回复\nShare=分享\nSee translation=查看翻译";
+  for(String x:(common+"\n"+settings().getString("words","")).split("\n")){
+   int k=x.indexOf('=');if(k>0&&k<x.length()-1)phrases.put(x.substring(0,k).trim(),x.substring(k+1).trim());
+  }
+ }
+ boolean facebook(){return protect&&current.startsWith("com.facebook.");}
+ boolean looksName(String s){
+  return s.matches("[A-Z][a-zA-Z.'’-]+(?: +[A-Z][a-zA-Z.'’-]+){1,4}")||
+   s.matches("[ก-๎]{2,18}(?: +[ก-๎]{2,20}){1,2}")&&!s.matches(".*(ครับ|ค่ะ|ไหม|ราคา|ขอบคุณ|สนใจ).*");
+ }
+ boolean protectedText(Item x){
+  String s=x.text;
+  if(keep.contains(s.toLowerCase(Locale.ROOT)))return true;
+  if(!facebook())return false;
+  if((s.startsWith("@")&&!s.contains(" "))||s.startsWith("http"))return true;
+  if(phrases.containsKey(s))return false;
+  if(looksName(s)&&!s.matches(".*[ก-๎].*"))return true;
+  if(s.length()<38&&!s.matches(".*[!?。？！].*"))
+   for(Rect v:avatars)if(x.r.left>=v.right-dp(3)&&x.r.left-v.right<dp(36)&&Math.abs(x.r.top-v.top)<dp(12))return true;
+  return false;
+ }
+ void reader(){
+  menu.removeAllViews();
+  ScrollView scroll=new ScrollView(this);LinearLayout lines=new LinearLayout(this);lines.setOrientation(LinearLayout.VERTICAL);scroll.addView(lines);
+  ArrayList<Item> sorted=new ArrayList<>(shown.keySet());sorted.sort(Comparator.comparingInt(x->x.r.top));
+  if(sorted.isEmpty()){TextView none=new TextView(this);none.setText("当前没有译文");none.setTextColor(Color.WHITE);lines.addView(none);}
+  for(Item x:sorted){
+   TextView src=new TextView(this);src.setText(x.text);src.setTextSize(14);src.setTextColor(0xffa7cbce);lines.addView(src);
+   TextView dst=new TextView(this);dst.setText(shown.get(x));dst.setTextSize(18);dst.setTextColor(Color.WHITE);dst.setLineSpacing(dp(3),1);dst.setPadding(0,dp(3),0,dp(16));lines.addView(dst);
+  }
+  menu.addView(scroll,-1,Math.min(dp(430),wm.getCurrentWindowMetrics().getBounds().height()/2));
+  Button back=new Button(this);back.setText("关闭");back.setOnClickListener(v->closeMenu());menu.addView(back);
  }
  void draw(Item item,String s){
   if(s.isEmpty()||s.equals(item.text))return;
   Rect r=new Rect(item.r);int[] xy=new int[2];layer.getLocationOnScreen(xy);r.offset(-xy[0],-xy[1]);
   if(!r.intersect(0,0,layer.getWidth(),layer.getHeight()))return;
-  TextView text=new TextView(this);text.setText(s);text.setGravity(Gravity.CENTER);text.setTextColor(0xff102c38);text.setBackgroundColor(0xfff0fffa);
-  text.setIncludeFontPadding(false);text.setAutoSizeTextTypeUniformWithConfiguration(7,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+  for(Item prev:shown.keySet()){
+   Rect common=new Rect(prev.r);
+   if(common.intersect(item.r)&&common.width()*common.height()>0.55*Math.min(prev.r.width()*prev.r.height(),item.r.width()*item.r.height()))return;
+  }
+  shown.put(item,s);
+  if(r.width()<dp(16)||r.height()<dp(12))return;
+  TextView text=new TextView(this);text.setTextColor(0xff142b38);
+  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xfff6f9fa);bg.setCornerRadius(dp(4));text.setBackground(bg);
+  boolean compact=r.width()<dp(90)&&s.length()<=8;
+  text.setGravity((compact?Gravity.CENTER_HORIZONTAL:Gravity.START)|Gravity.CENTER_VERTICAL);
+  text.setIncludeFontPadding(false);text.setPadding(dp(2),0,dp(2),0);
+  int width=Math.max(1,r.width()-dp(4));
+  for(int sp=16;sp>=11;sp--){
+   text.setTextSize(sp);
+   android.text.StaticLayout layout=android.text.StaticLayout.Builder.obtain(s,0,s.length(),text.getPaint(),width).setIncludePad(false).build();
+   if(layout.getHeight()<=r.height()||sp==11){
+    int n=layout.getLineCount();while(n>1&&layout.getLineBottom(n-1)>r.height())n--;
+    text.setMaxLines(n);break;
+   }
+  }
+  text.setEllipsize(android.text.TextUtils.TruncateAt.END);text.setText(s);
   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(r.width(),r.height(),Gravity.LEFT|Gravity.TOP);p.leftMargin=r.left;p.topMargin=r.top;layer.addView(text,p);
  }
 }

@@ -3,11 +3,11 @@ android {
  namespace 'app.ling.window'
  compileSdk 35
  defaultConfig {
-  applicationId 'app.ling.window.smart'
+  applicationId 'app.ling.window.reader'
   minSdk 31
   targetSdk 35
-  versionCode 5
-  versionName '0.4'
+  versionCode 6
+  versionName '0.5'
  }
  compileOptions {
   sourceCompatibility JavaVersion.VERSION_17
