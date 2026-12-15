@@ -3,15 +3,16 @@ android {
  namespace 'app.ling.window'
  compileSdk 35
  defaultConfig {
-  applicationId 'app.ling.window.stable'
+  applicationId 'app.ling.window.smart'
   minSdk 31
   targetSdk 35
-  versionCode 3
-  versionName '0.1.1'
+  versionCode 4
+  versionName '0.3'
  }
  compileOptions {
   sourceCompatibility JavaVersion.VERSION_17
   targetCompatibility JavaVersion.VERSION_17
  }
 }
-dependencies { implementation 'com.google.mlkit:translate:17.0.3' }
+dependencies { implementation 'com.google.mlkit:translate:17.0.3'
+ implementation 'com.google.mlkit:language-id:17.0.6' }

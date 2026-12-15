@@ -9,9 +9,15 @@ import android.content.*;
 import android.util.LruCache;
 import com.google.mlkit.nl.translate.Translator;
 import java.util.*;
+import com.google.mlkit.nl.languageid.*;
 public class Lens extends AccessibilityService {
  static Lens live;
- Translator tr;
+ int target;
+ LanguageIdentifier detector;
+ Map<Integer,Translator> clients=new HashMap<>();
+ Set<Integer> ready=new HashSet<>(),loading=new HashSet<>();
+ Map<Integer,Long> retry=new HashMap<>();
+ LruCache<String,Integer> detected=new LruCache<>(400);
  WindowManager wm;
  FrameLayout layer;
  TextView dot;
@@ -28,7 +34,9 @@ public class Lens extends AccessibilityService {
   p.gravity=pass?Gravity.TOP|Gravity.LEFT:Gravity.END|Gravity.CENTER_VERTICAL;return p;
  }
  void begin(int a,int b){
-  stopLens();tr=Main.client(a,b);source=a;paused=false;
+  stopLens();source=a;target=b;
+  if(a==8)detector=LanguageIdentification.getClient(new LanguageIdentificationOptions.Builder().setConfidenceThreshold(0.45f).build());
+  else {clients.put(a,Main.client(a,b));ready.add(a);}paused=false;
   layer=new FrameLayout(this);layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);wm.addView(layer,params(-1,true));
   dot=new TextView(this);dot.setText("译");dot.setGravity(Gravity.CENTER);dot.setTextSize(17);dot.setTextColor(Color.WHITE);
   android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setShape(1);bg.setColor(0xee006961);dot.setBackground(bg);
@@ -38,7 +46,9 @@ public class Lens extends AccessibilityService {
  }
  void reset(){queued=false;signature="";emptySince=0;epoch++;h.removeCallbacksAndMessages(null);if(layer!=null)layer.removeAllViews();}
  void stopLens(){
-  reset();if(tr!=null)tr.close();tr=null;cache.evictAll();
+  reset();if(detector!=null)detector.close();detector=null;
+  for(Translator tr:clients.values())tr.close();
+  clients.clear();loading.clear();ready.clear();retry.clear();detected.evictAll();cache.evictAll();
   if(layer!=null)wm.removeView(layer);if(dot!=null)wm.removeView(dot);layer=null;dot=null;
  }
  public void onInterrupt(){stopLens();}
@@ -54,7 +64,7 @@ public class Lens extends AccessibilityService {
   if(now-emptySince<400)schedule();else reset();
  }
  public void onAccessibilityEvent(AccessibilityEvent e){
-  if(tr==null||paused)return;
+  if(layer==null||paused)return;
   if(getPackageName().contentEquals(String.valueOf(e.getPackageName()))){
    if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)schedule();
    return;
@@ -87,7 +97,7 @@ public class Lens extends AccessibilityService {
   if(n==null||depth>40||++visited>900||out.size()>=60||n.isPassword()||n.isEditable())return;
   if(n.isVisibleToUser()&&n.getText()!=null){
    String s=n.getText().toString().trim();Rect r=new Rect();n.getBoundsInScreen(r);
-   String regex=switch(source){case 0->"[ก-๎]";case 1->"[一-鿿]";case 3->"[ぁ-ヿ一-鿿]";case 4->"[가-힣]";default->"[a-zA-ZÀ-ỹ]";};
+   String regex=switch(source){case 8->"[A-Za-zÀ-ɏḀ-ỿก-๎一-鿿ぁ-ヿ가-힣]";case 0->"[ก-๎]";case 1->"[一-鿿]";case 3->"[ぁ-ヿ一-鿿]";case 4->"[가-힣]";default->"[a-zA-ZÀ-ɏḀ-ỿ]";};
    if(s.length()<=800&&java.util.regex.Pattern.compile(regex).matcher(s).find()&&r.width()>dp(8)&&r.height()>dp(6)&&r.height()<layer.getHeight()*0.55f)
     out.add(new Item(s,r));
   }
@@ -97,6 +107,37 @@ public class Lens extends AccessibilityService {
   if(token!=epoch||i>=list.size())return;
   Item item=list.get(i);String cached=cache.get(item.text);
   if(cached!=null){draw(item,cached);next(list,i+1,token);return;}
+  if(source!=8){translate(list,i,token,source);return;}
+  Integer lang=detected.get(item.text);
+  if(lang!=null){translate(list,i,token,lang);return;}
+  String s=item.text;
+  int direct=s.matches("(?s).*[ก-ฮ].*")?0:s.matches("(?s).*[ぁ-ヿ].*")?3:s.matches("(?s).*[가-힣].*")?4:s.matches("(?s).*[一-鿿].*")?1:-1;
+  if(direct>=0){translate(list,i,token,direct);return;}
+  detector.identifyLanguage(s).addOnCompleteListener(task->{
+   if(token!=epoch)return;
+   String code=task.isSuccessful()?task.getResult():"und";
+   int a=Arrays.asList(Main.codes).indexOf(code);
+   if(a<0&&s.length()<=16&&s.matches("[A-Za-z ]+")&&("und".equals(code)||s.length()<5))a=2;
+   detected.put(s,a);translate(list,i,token,a);
+  });
+ }
+ void translate(List<Item> list,int i,int token,int a){
+  if(a<0||a==target||retry.getOrDefault(a,0L)>SystemClock.elapsedRealtime()){next(list,i+1,token);return;}
+  Translator tr=clients.computeIfAbsent(a,k->Main.client(k,target));
+  if(!ready.contains(a)){
+   if(loading.add(a)){
+    dot.setText("载");
+    tr.downloadModelIfNeeded().addOnCompleteListener(t->{
+     if(clients.get(a)!=tr)return;
+     loading.remove(a);
+     if(t.isSuccessful()){ready.add(a);signature="refresh";}
+     else {retry.put(a,SystemClock.elapsedRealtime()+30000L);h.postDelayed(()->{if(!paused&&clients.get(a)==tr){signature="retry";schedule();}},30500L);Toast.makeText(this,Main.names[a]+"语言包下载失败，请检查网络后重新启动翻译",Toast.LENGTH_LONG).show();}
+     if(!paused){dot.setText(loading.isEmpty()?"译":"载");schedule();}
+    });
+   }
+   next(list,i+1,token);return;
+  }
+  Item item=list.get(i);
   tr.translate(item.text).addOnCompleteListener(t->{
    if(token!=epoch)return;
    if(t.isSuccessful()){String s=t.getResult();cache.put(item.text,s);draw(item,s);}
