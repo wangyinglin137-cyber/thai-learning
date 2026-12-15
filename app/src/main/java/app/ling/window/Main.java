@@ -17,9 +17,10 @@ public class Main extends Activity {
   TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(0xff153345);
   t.setPadding(0,28,0,16); box.addView(t);return t;
  }
- Spinner pick(String title,int index){
+ Spinner pick(String title,int index,boolean auto){
+  String[] options=names;if(auto){options=java.util.Arrays.copyOf(names,9);options[8]="自动识别";}
   label(title,15);Spinner s=new Spinner(this);
-  s.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names));
+  s.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,options));
   s.setSelection(index);box.addView(s);return s;
  }
  Button button(String text){
@@ -31,17 +32,21 @@ public class Main extends Activity {
   ScrollView scroll=new ScrollView(this);box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
   int pad=(int)(24*getResources().getDisplayMetrics().density);box.setPadding(pad,pad,pad,pad);
   scroll.setBackgroundColor(0xfff2f8f7);scroll.addView(box);setContentView(scroll);
-  label("随屏译",32).setTypeface(Typeface.DEFAULT_BOLD);
-  label(getString(R.string.notice)+" 首次需联网下载模型。请先开启无障碍服务，再回到这里启动。",16);
-  Spinner from=pick("原文语言",prefs.getInt("from",0)),to=pick("翻译成",prefs.getInt("to",1));
+  label("随屏译·自动",32).setTypeface(Typeface.DEFAULT_BOLD);
+  label(getString(R.string.notice)+" 自动模式按文本框识别，首次遇到新语言会联网下载语言包，可能消耗移动流量。请先开启无障碍服务，再回到这里启动。",16);
+  Spinner from=pick("原文语言",prefs.getInt("from",8),true),to=pick("翻译成",prefs.getInt("to",1),false);
   status=label("",16);
   button("打开无障碍设置").setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
   start=button("准备语言包并启动");
   start.setOnClickListener(v->{
    int a=from.getSelectedItemPosition(),b=to.getSelectedItemPosition();
    if(a==b){status.setText("请选择不同的语言");return;}
-   if(Lens.live==null){status.setText("请先在无障碍设置中启用随屏译");return;}
+   if(Lens.live==null){status.setText("请先在无障碍设置中启用随屏译·自动");return;}
    int id=++request;Lens.live.stopLens();start.setEnabled(false);status.setText("正在准备语言包，请保持联网…");
+   if(a==8){
+    start.setEnabled(true);prefs.edit().putInt("from",a).putInt("to",b).apply();
+    Lens.live.begin(a,b);refresh();moveTaskToBack(true);return;
+   }
    Translator tr=client(a,b);
    tr.downloadModelIfNeeded().addOnCompleteListener(task->{
     tr.close();if(id!=request||isDestroyed()||isFinishing())return;
@@ -58,6 +63,6 @@ public class Main extends Activity {
  }
  static Translator client(int a,int b){return Translation.getClient(new TranslatorOptions.Builder().setSourceLanguage(codes[a]).setTargetLanguage(codes[b]).build());}
  protected void onResume(){super.onResume();refresh();}
- void refresh(){if(start.isEnabled())status.setText(Lens.live==null?"无障碍服务未连接":Lens.live.tr==null?"服务已连接 · 待启动":"翻译会话已启动");}
+ void refresh(){if(start.isEnabled())status.setText(Lens.live==null?"无障碍服务未连接":Lens.live.layer==null?"服务已连接 · 待启动":"翻译会话已启动");}
 }
 
