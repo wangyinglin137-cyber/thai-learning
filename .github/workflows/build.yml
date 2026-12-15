@@ -19,22 +19,22 @@ jobs:
       - run: gradle :app:assembleDebug
       - name: Verify APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk LingWindow-Smart.apk
-          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --verbose LingWindow-Smart.apk
-          sha256sum LingWindow-Smart.apk
+          cp app/build/outputs/apk/debug/app-debug.apk LingWindow-v04.apk
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --verbose LingWindow-v04.apk
+          sha256sum LingWindow-v04.apk
       - uses: actions/upload-artifact@v4
         with:
           name: LingWindow
-          path: LingWindow-Smart.apk
+          path: LingWindow-v04.apk
           if-no-files-found: error
 
       - name: Publish and verify download
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add LingWindow-Smart.apk
+          git add LingWindow-v04.apk
           git commit -m "Add signed stable overlay APK"
           git push origin HEAD:lingwindow-android-v01
           echo "Published $(git rev-parse HEAD)"
-          curl -fsSL --retry 4 --retry-all-errors "https://raw.githubusercontent.com/wangyinglin137-cyber/thai-learning/$(git rev-parse HEAD)/LingWindow-Smart.apk" -o check.apk
-          cmp LingWindow-Smart.apk check.apk
+          curl -fsSL --retry 4 --retry-all-errors "https://raw.githubusercontent.com/wangyinglin137-cyber/thai-learning/$(git rev-parse HEAD)/LingWindow-v04.apk" -o check.apk
+          cmp LingWindow-v04.apk check.apk

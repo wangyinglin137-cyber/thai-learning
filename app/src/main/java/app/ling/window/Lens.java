@@ -39,13 +39,73 @@ public class Lens extends AccessibilityService {
   else {clients.put(a,Main.client(a,b));ready.add(a);}paused=false;
   layer=new FrameLayout(this);layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);wm.addView(layer,params(-1,true));
   dot=new TextView(this);dot.setText("译");dot.setGravity(Gravity.CENTER);dot.setTextSize(17);dot.setTextColor(Color.WHITE);
-  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setShape(1);bg.setColor(0xee006961);dot.setBackground(bg);
+  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setShape(1);bg.setColor(0xff006961);dot.setBackground(bg);
   dot.setOnClickListener(v->{paused=!paused;dot.setText(paused?"续":"译");reset();if(!paused)schedule();});
-  dot.setOnLongClickListener(v->{stopLens();return true;});
-  wm.addView(dot,params(dp(44),false));schedule();
+  installDot();schedule();
+ }
+ LinearLayout menu;
+ WindowManager.LayoutParams pos;
+ SharedPreferences settings(){return getSharedPreferences("cfg",0);}
+ void clampDot(){
+  WindowMetrics metrics=wm.getCurrentWindowMetrics();
+  Rect r=metrics.getBounds();
+  Insets in=metrics.getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+  pos.x=Math.max(0,Math.min(pos.x,r.width()-in.left-in.right-pos.width));
+  pos.y=Math.max(0,Math.min(pos.y,r.height()-in.top-in.bottom-pos.height));
+ }
+ public void onConfigurationChanged(android.content.res.Configuration c){
+  super.onConfigurationChanged(c);
+  if(dot!=null){clampDot();wm.updateViewLayout(dot,pos);if(!paused)schedule();}
+ }
+ void installDot(){
+  pos=params(dp(44),false);pos.gravity=Gravity.TOP|Gravity.LEFT;
+  pos.x=settings().getInt("x",wm.getCurrentWindowMetrics().getBounds().width());
+  pos.y=settings().getInt("y",wm.getCurrentWindowMetrics().getBounds().height()/2-dp(44));
+  clampDot();dot.setAlpha(settings().getInt("opacity",85)/100f);
+  dot.setContentDescription("翻译开关，长按调整透明度");
+  dot.setOnLongClickListener(v->{toggleMenu();return true;});
+  dot.setOnTouchListener(new View.OnTouchListener(){
+   int x,y;float sx,sy;boolean drag;
+   public boolean onTouch(View v,MotionEvent e){
+    float dx=e.getRawX()-sx,dy=e.getRawY()-sy;
+    switch(e.getActionMasked()){
+     case MotionEvent.ACTION_DOWN:
+      sx=e.getRawX();sy=e.getRawY();x=pos.x;y=pos.y;drag=false;break;
+     case MotionEvent.ACTION_MOVE:
+      if(Math.hypot(dx,dy)>ViewConfiguration.get(Lens.this).getScaledTouchSlop())drag=true;
+      if(drag){pos.x=x+Math.round(dx);pos.y=y+Math.round(dy);clampDot();wm.updateViewLayout(v,pos);}break;
+     case MotionEvent.ACTION_UP:
+      if(drag)settings().edit().putInt("x",pos.x).putInt("y",pos.y).apply();
+      else if(e.getEventTime()-e.getDownTime()>=ViewConfiguration.getLongPressTimeout())v.performLongClick();
+      else v.performClick();
+      break;
+    }
+    return true;
+   }
+  });
+  wm.addView(dot,pos);
+ }
+ void closeMenu(){if(menu!=null){wm.removeView(menu);menu=null;}}
+ void toggleMenu(){
+  if(menu!=null){closeMenu();return;}
+  menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(dp(18),dp(16),dp(18),dp(12));menu.setBackgroundColor(0xff153345);
+  TextView title=new TextView(this);title.setTextColor(Color.WHITE);title.setTextSize(17);menu.addView(title);
+  SeekBar slider=new SeekBar(this);slider.setMax(90);slider.setMinHeight(dp(48));menu.addView(slider);
+  slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar s,int n,boolean user){
+    dot.setAlpha((100-n)/100f);title.setText("悬浮球透明度  "+n+"%");
+    if(user)settings().edit().putInt("opacity",100-n).apply();
+   }
+   public void onStartTrackingTouch(SeekBar s){}
+   public void onStopTrackingTouch(SeekBar s){}
+  });
+  int n=100-settings().getInt("opacity",85);slider.setProgress(n);title.setText("悬浮球透明度  "+n+"%");
+  Button done=new Button(this);done.setText("完成");done.setOnClickListener(v->closeMenu());menu.addView(done);
+  Button stop=new Button(this);stop.setText("停止翻译");stop.setOnClickListener(v->stopLens());menu.addView(stop);
+  WindowManager.LayoutParams mp=params(dp(282),false);mp.height=-2;mp.gravity=Gravity.CENTER;wm.addView(menu,mp);
  }
  void reset(){queued=false;signature="";emptySince=0;epoch++;h.removeCallbacksAndMessages(null);if(layer!=null)layer.removeAllViews();}
- void stopLens(){
+ void stopLens(){closeMenu();
   reset();if(detector!=null)detector.close();detector=null;
   for(Translator tr:clients.values())tr.close();
   clients.clear();loading.clear();ready.clear();retry.clear();detected.evictAll();cache.evictAll();

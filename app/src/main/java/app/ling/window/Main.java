@@ -58,7 +58,7 @@ public class Main extends Activity {
    });
   });
   button("停止翻译").setOnClickListener(v->{request++;start.setEnabled(true);if(Lens.live!=null)Lens.live.stopLens();refresh();});
-  label("切换到目标应用后，轻点「译」暂停或继续，长按停止。处理隐私信息前请停止。",15);
+  label("切换到目标应用后，轻点「译」暂停或继续，拖动移位，长按松开调整透明度或停止翻译。处理隐私信息前请停止。",15);
   label("Translated by Google",13);
  }
  static Translator client(int a,int b){return Translation.getClient(new TranslatorOptions.Builder().setSourceLanguage(codes[a]).setTargetLanguage(codes[b]).build());}
